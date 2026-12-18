@@ -1,65 +1,114 @@
+import { useState, type ChangeEvent } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useDebouncedCallback } from 'use-debounce'
 import css from './App.module.css'
-import SearchBar from '../SearchBar/SearchBar'
-import MovieGrid from '../MovieGrid/MovieGrid'
-import Loader from '../Loader/Loader'
-import ErrorMessage from '../ErrorMessage/ErrorMessage'
-import MovieModal from '../MovieModal/MovieModal'
-import ReactPaginate from '../ReactPaginate/ReactPaginate'
-import { fetchMovies } from '../../services/movieService'
-import type { Movie } from '../../types/movie'
-import { useEffect, useState } from 'react'
-import toast, { Toaster } from 'react-hot-toast'
-import { useQuery } from '@tanstack/react-query'
+import SearchBox from '../SearchBox/SearchBox'
+import Pagination from '../Pagination/Pagination'
+import NoteList from '../NoteList/NoteList'
+import Modal from '../Modal/Modal'
+import NoteForm from '../NoteForm/NoteForm'
+import {
+  createNote,
+  deleteNote,
+  fetchNotes,
+} from '../../services/noteService'
+import type { NewNote } from '../../types/note'
+
+const PER_PAGE = 12
 
 function App() {
-  const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
-  const [selectedMovie, setSelectedMovie] = useState<Movie | null>(null)
+  const [searchInput, setSearchInput] = useState('')
+  const [search, setSearch] = useState('')
+  const [isModalOpen, setIsModalOpen] = useState(false)
+  const queryClient = useQueryClient()
 
-  const handleSearch = (searchQuery: string) => {
-    setSelectedMovie(null)
-    setQuery(searchQuery)
-    setPage(1)
-  }
-
-  const { data, isPending, isError } = useQuery({
-    queryKey: ['movies', query, page],
-    queryFn: () => fetchMovies(query, page),
-    enabled: Boolean(query),
+  const notesQuery = useQuery({
+    queryKey: ['notes', page, search],
+    queryFn: () =>
+      fetchNotes({
+        page,
+        perPage: PER_PAGE,
+        search: search || undefined,
+      }),
   })
 
-  useEffect(() => {
-    if (query && data && data.results.length === 0) {
-      toast.error('No movies found for your request.')
-    }
-  }, [data, query])
+  const createMutation = useMutation({
+    mutationFn: (note: NewNote) => createNote(note),
+    onSuccess: () => {
+      setIsModalOpen(false)
+      setPage(1)
+      void queryClient.invalidateQueries({ queryKey: ['notes'] })
+    },
+  })
 
-  const movies = data?.results ?? []
-  const totalPages = data?.total_pages ?? 0
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => deleteNote(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['notes'] })
+    },
+  })
+
+  const debouncedSearch = useDebouncedCallback((value: string) => {
+    setSearch(value)
+    setPage(1)
+  }, 300)
+
+  const handleSearchChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const value = event.target.value
+    setSearchInput(value)
+    debouncedSearch(value)
+  }
+
+  const handleCreate = (values: NewNote) => {
+    createMutation.mutate(values)
+  }
+
+  const handleDelete = (id: string) => {
+    deleteMutation.mutate(id)
+  }
 
   return (
     <div className={css.app}>
-      <SearchBar onSubmit={handleSearch} />
-      {query && isPending && <Loader />}
-      {query && isError && <ErrorMessage />}
-      {query && !isPending && !isError && (
-        <>
-          {totalPages > 1 && (
-            <ReactPaginate
-              totalPages={totalPages}
-              page={page}
-              setPage={setPage}
-            />
-          )}
-          <MovieGrid movies={movies} onSelect={setSelectedMovie} />
-        </>
+      <header className={css.toolbar}>
+        <SearchBox value={searchInput} onChange={handleSearchChange} />
+        <Pagination
+          pageCount={notesQuery.data?.totalPages ?? 0}
+          currentPage={page}
+          onPageChange={setPage}
+        />
+        <button
+          className={css.button}
+          type="button"
+          onClick={() => setIsModalOpen(true)}
+        >
+          Create note +
+        </button>
+      </header>
+
+      {notesQuery.isPending && <p>Loading notes...</p>}
+      {notesQuery.isError && <p>Could not load notes.</p>}
+      {notesQuery.data && (
+        <NoteList
+          notes={notesQuery.data.notes}
+          onDelete={handleDelete}
+          isDeleting={deleteMutation.isPending}
+        />
       )}
-      {selectedMovie && (
-        <MovieModal movie={selectedMovie} onClose={() => setSelectedMovie(null)} />
+      {createMutation.isError && <p>Could not create note.</p>}
+      {deleteMutation.isError && <p>Could not delete note.</p>}
+
+      {isModalOpen && (
+        <Modal onClose={() => setIsModalOpen(false)}>
+          <NoteForm
+            onSubmit={handleCreate}
+            onCancel={() => setIsModalOpen(false)}
+            isSubmitting={createMutation.isPending}
+          />
+        </Modal>
       )}
-      <Toaster />
     </div>
-  );
+  )
 }
 
 export default App

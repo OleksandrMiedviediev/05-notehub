@@ -1,5 +1,5 @@
 {
-  "name": "04-react-query",
+  "name": "05-notehub",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -12,11 +12,14 @@
   "dependencies": {
     "@tanstack/react-query": "^5.108.6",
     "axios": "^1.22.0",
+    "formik": "^2.4.9",
     "modern-normalize": "^3.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-hot-toast": "^2.6.1",
-    "react-paginate": "^8.3.0"
+    "react-paginate": "^8.3.0",
+    "use-debounce": "^10.1.1",
+    "yup": "^1.7.1"
   },
   "devDependencies": {
     "@babel/core": "^7.29.7",
